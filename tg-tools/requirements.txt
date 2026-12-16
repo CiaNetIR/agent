@@ -1,0 +1,4 @@
+# Runtime dependencies for tg-tools (watcher + manual tools).
+# Install with: python3 -m pip install -r tg-tools/requirements.txt
+telethon>=1.36,<2
+PySocks>=1.7,<2

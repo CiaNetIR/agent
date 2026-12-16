@@ -159,7 +159,9 @@ fi
 # ────────────────────────────────────────────────────────────────────
 say "5/12 — کپی فایل‌ها به ~/my-project و ~/tg-tools"
 cd "$MIRROR"
-LATEST=$(git log --oneline -1 2>/dev/null | awk '{print $1}' || echo "zip")
+LATEST=$(git log --oneline -1 2>/dev/null | awk '{print $1}')
+# ZIP fallback has no git metadata — label it explicitly.
+[ -n "$LATEST" ] || LATEST="zip (no git metadata)"
 say "  آخرین نسخه: $LATEST"
 
 mkdir -p "$PROJECT" "$TG_TOOLS/watcher/sendq"
@@ -167,6 +169,7 @@ rsync -a --delete \
   --exclude node_modules --exclude .next --exclude .git \
   --exclude upload --exclude dev.log --exclude tool-results \
   --exclude '.next-qa' \
+  --exclude 'public/agent-images/' \
   "$MIRROR/my-project/" "$PROJECT/"
 rsync -a "$MIRROR/tg-tools/" "$TG_TOOLS/"
 cp "$MIRROR/keepalive.sh" "$ROOT/keepalive.sh" 2>/dev/null || true
@@ -187,26 +190,18 @@ export function proxy(_request: NextRequest) { return NextResponse.next(); }
 export const config = { matcher: "/:path*" };
 EOF
 
-# Patch verifyKey() → always true (auto-login)
-python3 -c "
-import re
-p = '$PROJECT/src/lib/panel-server.ts'
-with open(p) as f: c = f.read()
-c = re.sub(r'export function verifyKey\(hashHex: unknown\): boolean \{.*?\n\}', 'export function verifyKey(hashHex: unknown): boolean {\n  registerSuccess()\n  return true\n}', c, count=1, flags=re.DOTALL)
-with open(p, 'w') as f: f.write(c)
-" 2>/dev/null && say "  ✓ پچ verifyKey اعمال شد" || warn "پچ verifyKey اعمال نشد (شاید قبلاً اعمال شده)"
-
-# Patch agent checkPanelAuth() → always true
-python3 -c "
-import re
-p = '$PROJECT/mini-services/agent/lib.ts'
-with open(p) as f: c = f.read()
-c = re.sub(r'export function checkPanelAuth\(key: string \| undefined\): boolean \{.*?\n\}', 'export function checkPanelAuth(key: string | undefined): boolean {\n  return true\n}', c, count=1, flags=re.DOTALL)
-with open(p, 'w') as f: f.write(c)
-" 2>/dev/null && say "  ✓ پچ agent auth اعمال شد" || warn "پچ agent auth اعمال نشد (شاید قبلاً اعمال شده)"
-
-# Disable panel password
-sed -i 's|^PANEL_PASSWORD_SHA256=.*|PANEL_PASSWORD_SHA256=|' "$PROJECT/.secrets/panel.env" 2>/dev/null || true
+# Both panel-server.ts and agent/lib.ts already implement auto-login when
+# PANEL_PASSWORD_SHA256 is empty. Do NOT rewrite their auth functions: that
+# silently bypasses a password if an owner has configured one. For a fresh
+# install we simply leave the password unset; the owner can set it later.
+if [ -f "$PROJECT/.secrets/panel.env" ]; then
+  sed -i 's|^PANEL_PASSWORD_SHA256=.*|PANEL_PASSWORD_SHA256=|' "$PROJECT/.secrets/panel.env" || true
+  say "  ✓ رمز پنل خالی است (auto-login)"
+else
+  printf 'PANEL_PASSWORD_SHA256=\n' > "$PROJECT/.secrets/panel.env"
+  chmod 600 "$PROJECT/.secrets/panel.env"
+  say "  ✓ پیکربندی پیشفرض پنل ساخته شد (auto-login)"
+fi
 
 # ────────────────────────────────────────────────────────────────────
 # STEP 7: Switch to webpack (CRITICAL — avoids Turbopack cache corruption)
@@ -282,12 +277,7 @@ LLENV
 else
   say "  ✓ llm.env موجود است"
 fi
-# Also set LLM_PROXY = TELEGRAM_PROXY (so Node.js fetch uses proxy too)
-if [ -n "${PROXY_FOUND:-}" ]; then
-  if ! grep -q "^LLM_PROXY=" "$PROJECT/.secrets/llm.env" 2>/dev/null; then
-    echo "LLM_PROXY=$PROXY_FOUND" >> "$PROJECT/.secrets/llm.env"
-  fi
-fi
+# PROXY_FOUND is detected below; LLM_PROXY is written after detection.
 PROXY_FOUND=""
 for port in 10808 10809 7890 1080 2080 8080; do
   if curl -s -m 1 --socks5 127.0.0.1:$port http://example.com >/dev/null 2>&1; then
@@ -305,6 +295,14 @@ if [ -z "$PROXY_FOUND" ]; then
 fi
 if [ -n "$PROXY_FOUND" ]; then
   say "  ✓ پروکسی پیدا شد: $PROXY_FOUND"
+  # Node-side LLM calls need the same proxy as Telegram.
+  if [ -f "$PROJECT/.secrets/llm.env" ]; then
+    if ! grep -q "^LLM_PROXY=" "$PROJECT/.secrets/llm.env"; then
+      echo "LLM_PROXY=$PROXY_FOUND" >> "$PROJECT/.secrets/llm.env"
+    else
+      sed -i "s|^LLM_PROXY=.*|LLM_PROXY=$PROXY_FOUND|" "$PROJECT/.secrets/llm.env"
+    fi
+  fi
   # Save to tg.env if not already there
   if [ -f "$PROJECT/.secrets/tg.env" ]; then
     if ! grep -q "TELEGRAM_PROXY" "$PROJECT/.secrets/tg.env"; then
@@ -320,6 +318,9 @@ fi
 # ────────────────────────────────────────────────────────────────────
 # STEP 10: Start services (with retry loop)
 # ────────────────────────────────────────────────────────────────────
+if [[ ${CIANET_SKIP_START:-0} == 1 ]]; then
+  say "CIANET_SKIP_START=1 — نصب وابستگیها تمام شد، سرویسها استارت نشدند."
+else
 say "10/12 — استارت پنل (:3000)"
 # Kill any stale processes first
 pkill -9 -f "next dev" 2>/dev/null || true
@@ -374,7 +375,8 @@ if [ -f "$PROJECT/.secrets/tg.env" ] && grep -q "API_ID" "$PROJECT/.secrets/tg.e
   if [ -n "${PROXY_FOUND:-}" ]; then
     export TELEGRAM_PROXY="$PROXY_FOUND"
   elif grep -q "^TELEGRAM_PROXY=" "$PROJECT/.secrets/tg.env" 2>/dev/null; then
-    export TELEGRAM_PROXY=$(grep "^TELEGRAM_PROXY=" "$PROJECT/.secrets/tg.env" | cut -d= -f2-)
+    TELEGRAM_PROXY=$(grep "^TELEGRAM_PROXY=" "$PROJECT/.secrets/tg.env" | cut -d= -f2-)
+    export TELEGRAM_PROXY
   fi
   cd "$TG_TOOLS/watcher" && bash watcher_ctl.sh start 2>&1 | tail -2 || warn "watcher شروع نشد"
   sleep 5
@@ -434,6 +436,7 @@ say "  ✓ keepalive فعال شد"
 # STEP 13: Install systemd services (auto-start after reboot)
 # ────────────────────────────────────────────────────────────────────
 say "13 — نصب systemd services (auto-start بعد reboot)"
+NODE_BIN=$(command -v node || printf '/usr/bin/node')
 cat > /etc/systemd/system/cianet-panel.service <<EOF
 [Unit]
 Description=CiaNet Panel (Next.js)
@@ -476,7 +479,7 @@ User=root
 Environment=PATH=/usr/local/bin:/usr/bin:/bin
 Environment=HOME=$ROOT
 WorkingDirectory=$PROJECT/mini-services/terminal
-ExecStart=/usr/bin/node index.mjs
+ExecStart=${NODE_BIN:-/usr/bin/node} index.mjs
 Restart=always
 RestartSec=10
 [Install]
@@ -518,6 +521,8 @@ systemctl enable cianet-panel cianet-agent cianet-terminal cianet-watcher cianet
 say "  ✓ systemd services نصب شد — بعد از reboot خودکار روشن می‌شن"
 
 # ────────────────────────────────────────────────────────────────────
+fi  # CIANET_SKIP_START
+
 # FINAL REPORT
 # ────────────────────────────────────────────────────────────────────
 echo ""

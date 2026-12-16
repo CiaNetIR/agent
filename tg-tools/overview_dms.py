@@ -7,7 +7,7 @@ import os
 import sys
 import time
 
-sys.path.insert(0, os.path.join(os.path.expanduser("~"), "tg-tools"))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from telethon import TelegramClient  # noqa: E402
 from telethon.sessions import StringSession  # noqa: E402
 from telethon.tl.types import User  # noqa: E402

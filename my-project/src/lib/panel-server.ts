@@ -8,8 +8,17 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import path from 'path'
 
 const HOME = process.env.HOME || os.homedir() || '/root'
-const PROJECT_DIR = process.env.PROJECT_DIR || path.join(HOME, 'my-project')
-const TG_TOOLS_ROOT = process.env.TG_TOOLS || path.join(HOME, 'tg-tools')
+
+/** Resolve the project root without assuming the owner name is `z`. */
+function detectProjectDir(): string {
+  const installed = path.join(HOME, 'my-project')
+  if (existsSync(path.join(installed, 'package.json'))) return installed
+  if (existsSync(path.join(process.cwd(), 'package.json'))) return process.cwd()
+  return path.resolve(__dirname, '../..')
+}
+
+const PROJECT_DIR = process.env.PROJECT_DIR || detectProjectDir()
+const TG_TOOLS_ROOT = process.env.TG_TOOLS || path.resolve(PROJECT_DIR, '../tg-tools')
 
 export const PANEL_ENV = path.join(PROJECT_DIR, '.secrets', 'panel.env')
 export const WATCHER_DIR = path.join(TG_TOOLS_ROOT, 'watcher')

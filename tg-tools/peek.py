@@ -3,9 +3,9 @@
 import asyncio
 import os
 import sys
-import time
+from datetime import timezone
 
-sys.path.insert(0, os.path.join(os.path.expanduser("~"), "tg-tools"))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from telethon import TelegramClient  # noqa: E402
 from telethon.sessions import StringSession  # noqa: E402
 from tg_common import (  # noqa: E402
@@ -50,5 +50,4 @@ async def main():
 
 
 if __name__ == "__main__":
-    from datetime import timezone
     asyncio.run(main())

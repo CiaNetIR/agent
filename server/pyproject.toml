@@ -197,8 +197,11 @@ dependencies = [
     "json-repair==0.59.10",
 ]
 
-[project.scripts]
-zai = "app.main:main"
+# The zai CLI is provided by the npm package `z-ai-web-dev-sdk`, installed by
+# quick-install.sh/reinstall.sh. This virtual uv project has no app/ package,
+# so it must not declare a console script that cannot be imported.
+# [project.scripts]
+# zai = "app.main:main"
 
 [tool.uv.sources]
 ripgrepy = { git = "https://github.com/callmemhz/ripgrepy", branch = "master" }

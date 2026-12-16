@@ -25,7 +25,9 @@ ROOT="${HOME:-/root}"
 PROJECT="$ROOT/my-project"
 TG_TOOLS="$ROOT/tg-tools"
 MIRROR="$ROOT/agent-repo"
-BACKUP="/tmp/cianet-backup-$(date +%s)"
+# Keep recovery data on persistent storage, not volatile /tmp.
+BACKUP_ROOT="${CIANET_BACKUP_ROOT:-$ROOT/backups}"
+BACKUP="$BACKUP_ROOT/cianet-backup-$(date +%s)"
 
 echo ""
 echo -e "${C}══════════════════════════════════════════${NC}"
@@ -119,6 +121,19 @@ fi
 
 echo -e "  ${B}بکاپ در: $BACKUP${NC}"
 
+# Never wipe live data unless the backup is actually populated.
+if [ ! -d "$BACKUP" ] || ! find "$BACKUP" -type f | grep -q .; then
+  err "بکاپ خالی است — از پاکسازی صرف نظر شد."
+fi
+if [ -d "$PROJECT/.secrets" ] && [ ! -d "$BACKUP/.secrets" ]; then
+  err "بکاپ .secrets ناموفق بود — از پاکسازی صرف نظر شد."
+fi
+if [ -f "$PROJECT/db/custom.db" ] && [ ! -f "$BACKUP/db/custom.db" ]; then
+  err "بکاپ دیتابیس ناموفق بود — از پاکسازی صرف نظر شد."
+fi
+chmod -R go-rwx "$BACKUP" || true
+say "  ✓ بکاپ تأیید شد"
+
 # ────────────────────────────────────────────────────────────────────
 # 3. WIPE OLD FILES
 # ────────────────────────────────────────────────────────────────────
@@ -149,6 +164,7 @@ mkdir -p "$PROJECT" "$TG_TOOLS/watcher/sendq"
 rsync -a --delete \
   --exclude node_modules --exclude .next --exclude .git \
   --exclude upload --exclude dev.log --exclude tool-results \
+  --exclude 'public/agent-images/' \
   "$MIRROR/my-project/" "$PROJECT/"
 rsync -a "$MIRROR/tg-tools/" "$TG_TOOLS/"
 cp "$MIRROR/keepalive.sh" "$ROOT/keepalive.sh" 2>/dev/null || true
@@ -194,26 +210,23 @@ export function proxy(_request: NextRequest) { return NextResponse.next(); }
 export const config = { matcher: "/:path*" };
 EOF
 
-# verifyKey → always true (auto-login)
-python3 -c "
-import re
-p = '$PROJECT/src/lib/panel-server.ts'
-with open(p) as f: c = f.read()
-c = re.sub(r'export function verifyKey\(hashHex: unknown\): boolean \{.*?\n\}', 'export function verifyKey(hashHex: unknown): boolean {\n  registerSuccess()\n  return true\n}', c, count=1, flags=re.DOTALL)
-with open(p, 'w') as f: f.write(c)
-" 2>/dev/null && say "  ✓ پچ verifyKey اعمال شد" || warn "پچ verifyKey اعمال نشد"
-
-# agent checkPanelAuth → always true
-python3 -c "
-import re
-p = '$PROJECT/mini-services/agent/lib.ts'
-with open(p) as f: c = f.read()
-c = re.sub(r'export function checkPanelAuth\(key: string \| undefined\): boolean \{.*?\n\}', 'export function checkPanelAuth(key: string | undefined): boolean {\n  return true\n}', c, count=1, flags=re.DOTALL)
-with open(p, 'w') as f: f.write(c)
-" 2>/dev/null && say "  ✓ پچ agent auth اعمال شد" || warn "پچ agent auth اعمال نشد"
-
-# Disable panel password
-sed -i 's|^PANEL_PASSWORD_SHA256=.*|PANEL_PASSWORD_SHA256=|' "$PROJECT/.secrets/panel.env" 2>/dev/null || true
+# Auth functions already support auto-login with an empty hash. Do NOT patch
+# them: that would silently bypass a password an owner has configured.
+# This reinstall preserves the existing panel.env, so an owner-set password
+# stays in place. A fresh install (quick-install.sh) creates an empty hash.
+if [ -d "$BACKUP/.secrets" ] && [ -f "$PROJECT/.secrets/panel.env" ]; then
+  say "  ✓ تنظیمات رمز پنل حفظ شد (auto-login در صورت خالی بودن هش)"
+else
+  # No owner config to preserve: the fresh code may ship a hash the owner
+  # cannot know, so explicitly start in auto-login mode.
+  if [ -f "$PROJECT/.secrets/panel.env" ]; then
+    sed -i 's|^PANEL_PASSWORD_SHA256=.*|PANEL_PASSWORD_SHA256=|' "$PROJECT/.secrets/panel.env" || true
+  else
+    printf 'PANEL_PASSWORD_SHA256=\n' > "$PROJECT/.secrets/panel.env"
+  fi
+  chmod 600 "$PROJECT/.secrets/panel.env"
+  warn "  panel.env بکاپ نشد — رمز پیشفرض خالی تنظیم شد (auto-login)"
+fi
 
 # ────────────────────────────────────────────────────────────────────
 # 8. ENABLE WEBPACK (avoid Turbopack corruption)
@@ -329,7 +342,8 @@ if [ -f "$PROJECT/.secrets/tg.env" ] && grep -q "API_ID" "$PROJECT/.secrets/tg.e
   if [ -n "${PROXY_FOUND:-}" ]; then
     export TELEGRAM_PROXY="$PROXY_FOUND"
   elif grep -q "^TELEGRAM_PROXY=" "$PROJECT/.secrets/tg.env" 2>/dev/null; then
-    export TELEGRAM_PROXY=$(grep "^TELEGRAM_PROXY=" "$PROJECT/.secrets/tg.env" | cut -d= -f2-)
+    TELEGRAM_PROXY=$(grep "^TELEGRAM_PROXY=" "$PROJECT/.secrets/tg.env" | cut -d= -f2-)
+    export TELEGRAM_PROXY
   fi
   rm -f "$TG_TOOLS/watcher/PAUSE" 2>/dev/null
   cd "$TG_TOOLS/watcher"
@@ -390,6 +404,7 @@ say "  ✓ keepalive فعال شد"
 # 14. Install/Refresh systemd services (auto-start after reboot)
 # ────────────────────────────────────────────────────────────────────
 say "14 — نصب systemd services (auto-start بعد reboot)"
+NODE_BIN=$(command -v node || printf '/usr/bin/node')
 cat > /etc/systemd/system/cianet-panel.service <<EOF
 [Unit]
 Description=CiaNet Panel (Next.js)
@@ -432,7 +447,7 @@ User=root
 Environment=PATH=/usr/local/bin:/usr/bin:/bin
 Environment=HOME=$ROOT
 WorkingDirectory=$PROJECT/mini-services/terminal
-ExecStart=/usr/bin/node index.mjs
+ExecStart=${NODE_BIN:-/usr/bin/node} index.mjs
 Restart=always
 RestartSec=10
 [Install]

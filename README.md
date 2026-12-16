@@ -8,7 +8,7 @@
 ![Bun](https://img.shields.io/badge/Bun-1.3-f9f1e1?style=for-the-badge&logo=bun)
 ![AI](https://img.shields.io/badge/AI-GLM--4--Plus-8b5cf6?style=for-the-badge&logo=brain)
 
-**سیستم کامل مدیریت VPN STAR — پنل وب + ایجنت هوشمند + واتچر تلگرام + ترمینال + دسکتاپ noVNC**
+**سیستم کامل مدیریت VPN STAR — پنل وب + ایجنت هوشمند + واتچر تلگرام + ترمینال + بکاپ خودکار**
 
 </div>
 
@@ -25,9 +25,9 @@ bash <(curl -fsSL https://raw.githubusercontent.com/CiaNetIR/agent/main/quick-in
 - ✅ ایجنت هوشمند (چت + تصویر + فاکتور) — پورت 3004
 - ✅ ترمینال وب (شل داخل مرورگر) — پورت 3001
 - ✅ واتچر تلگرام (پاسخ خودکار DM با AI)
-- ✅ دسکتاپ noVNC (XFCE) — پورت 6080
+- ✅ بکاپ خودکار گیت‌هاب + زیپ نقطهای
 - ✅ keepalive (نگه‌دار خودکار سرویس‌ها)
-- ✅ LLM خودکار (GLM-4-Plus از Z.ai — بدون نیاز به API key)
+- ✅ LLM قابل تنظیم (Groq / OpenRouter / Z.ai — بسته به کلید شما)
 
 ---
 
@@ -36,7 +36,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/CiaNetIR/agent/main/quick-in
 | مورد | حداقل | توصیه |
 |---|---|---|
 | **سیستم‌عامل** | Ubuntu 20.04+ | Ubuntu 24.04 |
-| **رم** | 2 گیگابایت | 4 گیگابایت |
+| **رم** | 3 گیگابایت | 4 گیگابایت |
 | **دیسک** | 5 گیگابایت | 10 گیگابایت |
 | **CPU** | 1 هسته | 2 هسته |
 
@@ -78,7 +78,7 @@ bunx prisma db push --accept-data-loss
 ### ۵. نصب پایتون + telethon
 ```bash
 python3 -m venv ~/.venv
-~/.venv/bin/pip install telethon websockify
+~/.venv/bin/pip install -r tg-tools/requirements.txt
 ```
 
 ### ۶. استارت سرویس‌ها
@@ -86,21 +86,20 @@ python3 -m venv ~/.venv
 cd my-project && setsid --fork bash -c "cd $(pwd) && exec bun run dev" </dev/null >/dev/null 2>&1
 bash mini-services/agent/agent_ctl.sh start
 bash mini-services/terminal/term_ctl.sh start
-cd /home/z/tg-tools/watcher && bash watcher_ctl.sh start
+cd ~/tg-tools/watcher && bash watcher_ctl.sh start
 ```
 
-### ۷. noVNC دسکتاپ (اختیاری)
+### ۷. بکاپ خودکار (اختیاری)
 ```bash
-cd mini-services/vnc && bash setup.sh
-bash vnc_ctl.sh start
-# رمز: Omeedreza1
+cd my-project
+bash mini-services/backups/backups_ctl.sh run-now
 ```
 
 ---
 
 ## 🧠 سیستم AI (LLM)
 
-سیستم از **GLM-4-Plus** (مدل Z.ai) استفاده می‌کنه:
+مدل پیشفرض واتچر **glm-4-plus** است؛ پنل/ایجنت از `.secrets/llm.env` پیروی میکنند و میشود Groq/OpenRouter/Z.ai را تنظیم کرد.
 
 | قابلیت | توضیح |
 |---|---|
@@ -127,7 +126,7 @@ LLM_MODEL=glm-4-plus
 ```bash
 sudo ufw allow 3000/tcp  # پنل
 sudo ufw allow 81/tcp    # گیت‌وی
-sudo ufw allow 6080/tcp  # noVNC
+sudo ufw allow 81/tcp    # گیتوی (فقط پشت VPN/تونل)
 ```
 
 ### Cloudflare Tunnel
@@ -142,7 +141,7 @@ sudo ufw allow 6080/tcp  # noVNC
 | سرویس | رمز |
 |---|---|
 | پنل وب | بدون رمز (auto-login) |
-| noVNC | Omeedreza1 |
+| noVNC | غیرفعال (حذف شده) |
 | واتچر | سشن @VpnStarZ |
 
 ---
@@ -162,8 +161,8 @@ bash ~/my-project/mini-services/terminal/term_ctl.sh {start|stop|restart|status}
 # واتچر
 cd ~/tg-tools/watcher && bash watcher_ctl.sh {start|stop|pause|resume|status}
 
-# noVNC
-bash ~/my-project/mini-services/vnc/vnc_ctl.sh {start|stop|restart|status}
+# بکاپ خودکار
+bash ~/my-project/mini-services/backups/backups_ctl.sh {run-now|status}
 
 # keepalive
 pkill -f keepalive.sh; setsid --fork bash ~/keepalive.sh </dev/null >/dev/null 2>&1
@@ -186,7 +185,7 @@ agent/
 │   │   ├── terminal/          # ترمینال :3001
 │   │   ├── backups/           # بکاپ خودکار
 │   │   ├── tunnel/            # Cloudflare
-│   │   └── vnc/               # noVNC :6080
+│   │   └── vnc/               # غیرفعال
 │   └── Caddyfile              # گیت‌وی :81
 ├── tg-tools/                  # واتچر تلگرام
 └── recovery/                  # بکاپ‌های نقطه‌ای
@@ -198,7 +197,7 @@ agent/
 
 **آیا روی VPS شخصی کار می‌کنه؟** — بله، با `quick-install.sh`
 
-**LLM چطور کار می‌کنه؟** — روی Z.ai خودکار. روی VPS، `.secrets/llm.env` رو تنظیم کن.
+**LLM چطور کار میکند؟** — از `.secrets/llm.env` خوانده میشود (Groq/OpenRouter/Z.ai). بدون کلید، پنل و واتچر کار میکنند ولی پاسخ AI فعال نیست.
 
 **Google Colab مناسب؟** — خیر، موقتیه.
 

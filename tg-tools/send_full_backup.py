@@ -23,12 +23,14 @@ import json
 import os
 import sys
 
-sys.path.insert(0, os.path.join(os.path.expanduser("~"), "tg-tools"))
-sys.path.insert(0, os.path.join(os.path.expanduser("~"), "tg-tools", "watcher"))
+_TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, _TOOLS_DIR)
+sys.path.insert(0, os.path.join(_TOOLS_DIR, "watcher"))
 
 import watcher  # noqa: E402  (constants: STATE_PATH, FOOTER)
 from tg_common import (  # noqa: E402
     OWNER_USER_ID, atomic_write_json, get_env, get_session_string,
+    refuse_if_session_busy,
 )
 from telethon import TelegramClient  # noqa: E402
 from telethon.sessions import StringSession  # noqa: E402
@@ -53,6 +55,7 @@ def sha256_of(path: str) -> str:
 
 
 async def main() -> int:
+    refuse_if_session_busy("send_full_backup.py")  # one session, one client
     if not get_session_string():
         print("ERROR: no session — login first")
         return 2

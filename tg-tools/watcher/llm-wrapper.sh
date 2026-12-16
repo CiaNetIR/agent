@@ -83,7 +83,7 @@ if not API_KEY or not BASE_URL:
 # Fallback to env vars
 API_KEY = API_KEY or os.environ.get("LLM_API_KEY", "")
 BASE_URL = BASE_URL or os.environ.get("LLM_BASE_URL", "https://openrouter.ai/api/v1")
-MODEL = MODEL or os.environ.get("LLM_MODEL", "deepseek/deepseek-chat")
+MODEL = MODEL or os.environ.get("LLM_MODEL", "glm-4-plus")
 
 if not API_KEY:
     print("Error: No API key found. Set LLM_API_KEY in ~/my-project/.secrets/llm.env", file=sys.stderr)

@@ -61,7 +61,11 @@ async function serve(req: Request, segs: string[], withBody: boolean): Promise<R
   const k = (new URL(req.url).searchParams.get('k') ?? '').toLowerCase().trim()
   const want = readPanelConfig().sha256
   let ok = false
-  if (want && /^[0-9a-f]{64}$/.test(k)) {
+  // Auto-login mode (no password configured) must match verifyKey(): allow
+  // media instead of returning 401 for every image/video in the panel.
+  if (!want) {
+    ok = true
+  } else if (/^[0-9a-f]{64}$/.test(k)) {
     try {
       ok = timingSafeEqual(Buffer.from(k, 'hex'), Buffer.from(want, 'hex'))
     } catch {

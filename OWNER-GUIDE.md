@@ -37,13 +37,15 @@ curl -fsSL https://raw.githubusercontent.com/CiaNetIR/agent/main/quick-install.s
 # ۲) بکاپ رو دانلود کن و extract کن
 unzip z_backup_YYYY-MM-DD.zip -d /tmp/z-restore
 
-# ۳) فایل‌های سکرت رو برگردون
-cp /tmp/z-restore/secrets/tg.env ~/my-project/.secrets/
-cp /tmp/z-restore/secrets/watcher-config.json ~/my-project/.secrets/
-cp /tmp/z-restore/secrets/panel.env ~/my-project/.secrets/
+# ۳) فایل‌های سکرت رو برگردون (مسیر داخل زیپ)
+mkdir -p ~/my-project/.secrets
+cp /tmp/z-restore/my-project/.secrets/tg.env ~/my-project/.secrets/
+cp /tmp/z-restore/my-project/.secrets/watcher-config.json ~/my-project/.secrets/
+cp /tmp/z-restore/my-project/.secrets/panel.env ~/my-project/.secrets/
 
-# ۴) کد واتچر رو برگردون
-cp -r /tmp/z-restore/tg-tools/* ~/tg-tools/
+# ۴) کد واتچر رو برگردون (داخل زیپ: my-project/tg-tools-backup/code/)
+mkdir -p ~/tg-tools
+cp -r /tmp/z-restore/my-project/tg-tools-backup/code/* ~/tg-tools/
 chmod +x ~/tg-tools/watcher/*.sh ~/tg-tools/*.sh
 
 # ۵) سرویس‌ها رو ری‌استارت کن

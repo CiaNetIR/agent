@@ -94,7 +94,9 @@ def jalali_now() -> str:
 # The watcher holds watcher.lock while alive. Manual tools MUST refuse to
 # connect with the same session while it is live — pause it first:
 #   ~/tg-tools/watcher/watcher_ctl.sh pause     (resume: ... resume)
-WATCHER_LOCK = os.path.join(_HOME, "tg-tools", "watcher", "watcher.lock")
+WATCHER_LOCK = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "watcher", "watcher.lock"
+)
 
 
 def watcher_alive() -> bool:

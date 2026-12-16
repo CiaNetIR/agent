@@ -8,8 +8,21 @@
 #   expiry                     remaining time of the 7-day window
 #   log [N]                    last N log events (default 30)
 set -u
-cd "$(dirname "$0")"
-PY="$HOME/.venv/bin/python"
+cd "$(dirname "$0")" || exit 1
+# Prefer the project venv, but fall back to any python3 on PATH so a relocated
+# install does not fail with "No such file or directory".
+PY="${WATCHER_PY:-}"
+if [[ -z "$PY" ]]; then
+  if [[ -x "$HOME/.venv/bin/python" ]]; then
+    PY="$HOME/.venv/bin/python"
+  else
+    PY="$(command -v python3 || true)"
+  fi
+fi
+if [[ -z "$PY" || ! -x "$PY" ]]; then
+  echo "ERROR: python3 not found; set WATCHER_PY=/path/to/python" >&2
+  exit 1
+fi
 
 # Auto-load TELEGRAM_PROXY from ~/my-project/.secrets/tg.env (if not set)
 if [ -z "${TELEGRAM_PROXY:-}" ]; then

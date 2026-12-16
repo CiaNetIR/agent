@@ -176,11 +176,14 @@ def main():
     sc = sub.add_parser("send-code")
     sc.add_argument("--phone", default=None)
     co = sub.add_parser("complete")
-    co.add_argument("--code", required=True)
+    # `--code` is optional when resuming a pending 2FA password challenge.
+    co.add_argument("--code", default=None)
     co.add_argument("--password", default=None)
     sub.add_parser("status")
     sub.add_parser("cancel")
     args = p.parse_args()
+    if args.cmd == "complete" and not (args.code or args.password):
+        p.error("complete needs --code (first attempt) or --password (2FA resume)")
     fn = {"send-code": cmd_send_code, "complete": cmd_complete,
           "status": cmd_status, "cancel": cmd_cancel}[args.cmd]
     asyncio.run(fn(args))

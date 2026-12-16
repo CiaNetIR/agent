@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  static-checks:
+    name: Shell + Python static checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install shellcheck
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq shellcheck
+
+      - name: Bash syntax
+        run: |
+          bash -n quick-install.sh reinstall.sh keepalive.sh \
+            scripts/push-to-github.sh recovery/bootstrap.sh \
+            tg-tools/*.sh tg-tools/watcher/*.sh
+
+      - name: ShellCheck
+        run: |
+          shellcheck -x -S warning quick-install.sh reinstall.sh keepalive.sh \
+            scripts/push-to-github.sh recovery/bootstrap.sh \
+            tg-tools/instances_ctl.sh tg-tools/watcher/watcher_ctl.sh \
+            tg-tools/watcher/supervisor.sh
+
+      - name: Python syntax
+        run: |
+          python3 -m py_compile tg-tools/*.py tg-tools/watcher/*.py
+
+      - name: Recovery bootstrap help
+        run: bash recovery/bootstrap.sh --help

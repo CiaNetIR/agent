@@ -1,27 +1,21 @@
 # 🔄 راهنمای کامل بازسازی (RESTORE)
 
-## ⚡ بازیابی با «یک دستور» (راه سریع — برای ایجنت یا خودت)
+## ⚡ بازیابی با «یک دستور» (راه سریع)
 
-روی سرور جدید (محیط ابری Z.ai تازه یا هر لینوکسی با git/bun/rsync/python3) فقط همین
-یک خط را اجرا کن — کل سیستم با آخرین بکاپ ساعتی برمی‌گردد:
+روی سرور جدید (هر لینوکسی با `git`/`curl`/`rsync`/`python3`):
 
 ```bash
-bash <(curl -fsSL -H "Authorization: Bearer <TOKEN>" \
-  https://raw.githubusercontent.com/CiaNetIR/agent/main/recovery/bootstrap.sh) \
-  --token <TOKEN>
+bash <(curl -fsSL https://raw.githubusercontent.com/CiaNetIR/agent/main/recovery/bootstrap.sh) --force
 ```
 
-- `<TOKEN>` = توکن گیت‌هاب (ghp_…) — **این دستور را همراه توکن، جایی امن و آفلاین
-  (مثلاً نوت خودت) ذخیره کن؛ کل طرح نجات به همین یک خط وابسته است.**
-- خودش همه‌چیز را انجام می‌دهد: کلون آخرین بکاپ → بازگرداندن کل فایل‌ها (پروژه،
-  دیتابیس، سشن تلگرام، تنظیمات، فاکتورها، اسکریپت‌ها) → نصب وابستگی‌ها →
-  راه‌اندازی همه‌ی سرویس‌ها → فعال‌سازی بکاپ ساعتی و زیپ روزانه → گزارش سلامت.
-- گزینه‌ها: `--force` (بازنویسی روی نصب زنده)، `--skip-install`، `--skip-start`،
-  `--root`، `--mirror`، `--repo`، `--branch` — توضیح کامل: `recovery/bootstrap.sh --help`
-- اگر ترجیح می‌دهی مرحله‌به‌مرحله و دستی بری، ادامه‌ی همین راهنما برای توست.
+- اسکریپت کد تازه را کلون میکند، فایلها را در `$HOME/my-project` و `$HOME/tg-tools` میریزد و سپس `quick-install.sh` را اجرا میکند.
+- **اسرار (سشن تلگرام، کلید SSH، توکنها) توسط اسکریپت ساخته نمیشوند** — آنها را از بکاپ آفلاین / زیپ Saved Messages تلگرام برگردان (بخش «نجات فوری» در `OWNER-GUIDE.md`).
+- گزینهها: `--force`، `--skip-install`، `--skip-start`، `--root`، `--mirror`، `--repo`، `--branch`. توضیح کامل: `bash recovery/bootstrap.sh --help`.
+- برای ریپوی خصوصی: `GITHUB_TOKEN=ghp_... bash <(curl ...) --force` (توکن را در argv نده).
+- اگر فقط واتچر تلگرام خراب شده (نه کل سرور)، راه سریعتر: `my-project/tg-tools-backup/restore.sh`.
 
-> نکته: این ریپو **خصوصی** است — همان‌طور بماند (سشن تلگرام و هش رمز پنل داخلش هست).
-> اگر فقط واتچر تلگرام خراب شده (نه کل سرور)، راه سریع‌تر: `my-project/tg-tools-backup/restore.sh`
+> ⚠️ **هشدار امنیتی:** ریپوی فعلی **عمومی** است و نسخهای از اسرار زنده در تاریخچه آن قرار دارد. پیش از هر بازیابی، تمام سشنها/توکنها/کلیدها را چرخش (rotate) بده و سپس از منبعی خصوصی استفاده کن.
+
 
 ---
 
@@ -86,20 +80,20 @@ bash agent_ctl.sh start     # سرویس روی پورت 3004
 وابستگی پایتون (یک‌بار برای همیشه):
 
 ```bash
-python3 -m venv /home/z/.venv               # اگه venv نداری؛ روی VPS مسیر دلخواه
-/home/z/.venv/bin/pip install telethon
+python3 -m venv "$HOME/.venv"               # اگه venv نداری؛ روی VPS مسیر دلخواه
+"$HOME/.venv/bin/pip" install -r agent/tg-tools/requirements.txt
 ```
 
-> نکته: `watcher_ctl.sh` و `instances_ctl.sh` مسیر پایتون رو از `PY=/home/z/.venv/bin/python`
+> نکته: `watcher_ctl.sh` و `instances_ctl.sh` مسیر پایتون رو از `PY="$HOME/.venv/bin/python"`
 > می‌خونن — روی VPS این خط رو با مسیر venv خودت عوض کن.
 
 سشن تلگرام داخل `my-project/.secrets/tg.env` هست (داخل همین ریپو).
 اگه هنوز سشن زنده باشه، مستقیم بالا میاد:
 
 ```bash
-mkdir -p /home/z/tg-tools
-cp -r agent/tg-tools/* /home/z/tg-tools/
-cd /home/z/tg-tools/watcher
+mkdir -p "$HOME/tg-tools"
+cp -r agent/tg-tools/* "$HOME/tg-tools/"
+cd "$HOME/tg-tools/watcher"
 bash watcher_ctl.sh start
 bash watcher_ctl.sh status
 ```
@@ -109,10 +103,10 @@ bash watcher_ctl.sh status
 ### ۴-ب) اگه سشن مرده بود (ورود دوباره با شماره)
 
 ```bash
-cd /home/z/tg-tools
-/home/z/.venv/bin/python login_phone.py send-code --phone '+98xxxxxxxxxx'
+cd "$HOME/tg-tools"
+"$HOME/.venv/bin/python" login_phone.py send-code --phone '+98xxxxxxxxxx'
 # کد توی تلگرام خودت میاد، بعد:
-/home/z/.venv/bin/python login_phone.py complete --code 12345 --password 'رمز2FA'
+"$HOME/.venv/bin/python" login_phone.py complete --code 12345 --password 'رمز2FA'
 ```
 
 سشن جدید خودش توی `my-project/.secrets/tg.env` ذخیره می‌شه.
@@ -150,7 +144,7 @@ bash reset-panel-password.sh 'رمز-جدید-حداقل-۸-کاراکتر'
 - عکس لحظه‌ای سرور (پورت‌ها، پید‌ها، دیسک، رم، نسخه‌ها): `server/SERVER-STATE.md`
 - اجرای فوری یا ری‌استارت از پنل: تب «سرویس‌ها» → کارت «بکاپ خودکار گیت‌هاب»
   یا از شل: `bash my-project/mini-services/backups/backups_ctl.sh run-now`
-- توکن گیت‌هاب روی سرورِ اصلی در `/home/z/.github-token` (سطح دسترسی 600) است؛
+- توکن گیت‌هاب روی سرورِ اصلی در `$HOME/.github-token` (سطح دسترسی 600) است؛
   روی سرور جدید دوباره بسازش و دسترسی `repo` بده.
 
 ## 🆕 فولدرهای جدید ریپو (2026-10)
