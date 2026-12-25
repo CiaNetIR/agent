@@ -25,8 +25,18 @@ case "$CMD" in
     fi
     rm -f "$INST/PAUSE" "$INST/supervisor.pid" "$INST/watcher.lock"
     echo 10 > "$INST/catchup.txt"
-    ( cd "$WATCHER_HOME" && W_INSTANCE_DIR="$INST" \
-        setsid --fork bash supervisor.sh >/dev/null 2>&1 )
+    plat="telegram"
+    if [ -f "$INST/config.json" ]; then
+      plat=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("platform") or "telegram")' "$INST/config.json" 2>/dev/null || echo telegram)
+    fi
+    if [ "$plat" != "telegram" ]; then
+      BRIDGE="$HOME/tg-tools/bridges/bridge.py"
+      [ -f "$BRIDGE" ] || { echo "bridge missing for $plat"; exit 1; }
+      setsid --fork python3 "$BRIDGE" "$INST" >/dev/null 2>&1
+    else
+      ( cd "$WATCHER_HOME" && W_INSTANCE_DIR="$INST" \
+          setsid --fork bash supervisor.sh >/dev/null 2>&1 )
+    fi
     sleep 2
     echo "started (supervisor pid $(sup_pid 2>/dev/null || echo '?'))"
     ;;
@@ -42,6 +52,9 @@ case "$CMD" in
           | grep -qx "W_INSTANCE_DIR=$INST"; then
         kill "$p" 2>/dev/null
       fi
+    done
+    for p in $(pgrep -f "bridge.py $INST" 2>/dev/null); do
+      kill "$p" 2>/dev/null
     done
     echo "stopped"
     ;;

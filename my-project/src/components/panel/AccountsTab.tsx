@@ -745,13 +745,156 @@ const OP_TITLES: Record<Op, string> = {
   delete: 'حذف',
 }
 
+const CHANNELS = [
+  { id: 'telegram', name: 'تلگرام', hint: 'ورود با شماره' },
+  { id: 'whatsapp', name: 'واتساپ', hint: 'بازوی بیزنس' },
+  { id: 'instagram', name: 'اینستاگرام', hint: 'صفحهٔ بیزنس' },
+  { id: 'rubika', name: 'روبیکا', hint: 'توکن بازو' },
+] as const
+
+type ChannelId = (typeof CHANNELS)[number]['id']
+
+function ChannelConnect({
+  platform,
+  onOpenChange,
+  onDone,
+}: {
+  platform: Exclude<ChannelId, 'telegram'>
+  onOpenChange: (open: boolean) => void
+  onDone: () => void
+}) {
+  const { toast } = useToast()
+  const meta = CHANNELS.find((c) => c.id === platform)!
+  const [label, setLabel] = useState('')
+  const [token, setToken] = useState('')
+  const [externalId, setExternalId] = useState('')
+  const [saving, setSaving] = useState(false)
+  const needsId = platform !== 'rubika'
+
+  async function submit() {
+    if (!label.trim()) {
+      toast({ title: 'عنوان اکانت لازم است', variant: 'destructive' })
+      return
+    }
+    if (token.trim().length < 12) {
+      toast({ title: 'توکن کوتاه است', variant: 'destructive' })
+      return
+    }
+    if (needsId && externalId.trim().length < 4) {
+      toast({ title: 'شناسهٔ صفحه یا شماره لازم است', variant: 'destructive' })
+      return
+    }
+    setSaving(true)
+    try {
+      const res = await panelFetch('/api/panel/channel-login', {
+        method: 'POST',
+        body: JSON.stringify({
+          platform,
+          label: label.trim(),
+          token: token.trim(),
+          externalId: externalId.trim(),
+        }),
+      })
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean
+        error?: string
+        webhook?: string
+      }
+      if (!res.ok || !json.ok) {
+        toast({ title: 'وصل نشد', description: json.error, variant: 'destructive' })
+      } else {
+        toast({
+          title: `${meta.name} وصل شد`,
+          description: json.webhook
+            ? `بعد از روشن کردن، وبهوک متا را روی این آدرس بگذار: ${json.webhook}`
+            : 'روی کارت، دکمهٔ روشن را بزن تا ایجنت جواب بدهد.',
+        })
+        onDone()
+      }
+    } catch {
+      toast({ title: 'ارتباط برقرار نشد', variant: 'destructive' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={onOpenChange}>
+      <DialogContent dir="rtl" className="border-zinc-800 bg-zinc-950 sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="text-sm text-zinc-100">ورود {meta.name}</DialogTitle>
+          <DialogDescription className="text-[11px] leading-5">
+            رمز عبور اکانت را این‌جا ننویس. توکن رسمی خودت روی سرور می‌ماند و در صفحه نشان داده
+            نمی‌شود. بعد از وصل شدن، دکمهٔ «روشن» ایجنت را روی همین اکانت فعال می‌کند تا به پیام‌ها
+            جواب بدهد.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="ch-label" className="text-xs text-zinc-300">عنوان</Label>
+            <Input
+              id="ch-label"
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              placeholder={`مثلاً ${meta.name} پشتیبانی`}
+              maxLength={40}
+              className="h-9 border-zinc-800 bg-zinc-900 text-sm text-zinc-100"
+            />
+          </div>
+          {needsId ? (
+            <div className="space-y-1.5">
+              <Label htmlFor="ch-id" className="text-xs text-zinc-300">
+                {platform === 'whatsapp' ? 'شناسهٔ شماره در متا' : 'شناسهٔ صفحهٔ اینستاگرام'}
+              </Label>
+              <Input
+                id="ch-id"
+                dir="ltr"
+                value={externalId}
+                onChange={(e) => setExternalId(e.target.value)}
+                className="h-9 border-zinc-800 bg-zinc-900 font-mono text-sm text-zinc-100"
+              />
+            </div>
+          ) : null}
+          <div className="space-y-1.5">
+            <Label htmlFor="ch-token" className="text-xs text-zinc-300">توکن</Label>
+            <Input
+              id="ch-token"
+              type="password"
+              dir="ltr"
+              value={token}
+              onChange={(e) => setToken(e.target.value)}
+              autoComplete="off"
+              className="h-9 border-zinc-800 bg-zinc-900 font-mono text-sm text-zinc-100"
+            />
+            <p className="text-[11px] leading-5 text-zinc-500">
+              {platform === 'rubika'
+                ? 'توکن را از BotFather روبیکا بگیر.'
+                : 'توکن دسترسی صفحه یا واتساپ بیزنس را از متا بگیر. رمز اینستاگرام یا واتساپ شخصی این‌جا کار نمی‌کند.'}
+            </p>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button
+            onClick={() => void submit()}
+            disabled={saving}
+            className="h-8 bg-emerald-600 text-xs font-bold text-zinc-950 hover:bg-emerald-500"
+          >
+            {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+            وصل کن و ایجنت را آماده کن
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 export default function AccountsTab() {
   const { toast } = useToast()
   const [accounts, setAccounts] = useState<TgAccountRow[] | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState<Record<string, Op>>({})
   const [dialog, setDialog] = useState<{ seq: number; account: TgAccountRow | null } | null>(null)
-  const [wizard, setWizard] = useState<{ seq: number } | null>(null)
+  const [channel, setChannel] = useState<Exclude<ChannelId, 'telegram'> | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<TgAccountRow | null>(null)
   const [deleting, setDeleting] = useState(false)
   const mountedRef = useRef(true)
@@ -954,6 +1097,22 @@ export default function AccountsTab() {
         </CardContent>
       </Card>
 
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {CHANNELS.map((ch) => (
+          <button
+            key={ch.id}
+            type="button"
+            onClick={() =>
+              ch.id === 'telegram' ? setWizard({ seq: Date.now() }) : setChannel(ch.id)
+            }
+            className="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-3 text-start hover:bg-zinc-900"
+          >
+            <span className="block text-sm font-bold text-zinc-100">{ch.name}</span>
+            <span className="mt-1 block text-[11px] text-zinc-500">{ch.hint}</span>
+          </button>
+        ))}
+      </div>
+
       {/* ---------------- account cards ---------------- */}
       {accounts.length === 0 ? (
         <Card className="border-dashed border-zinc-800 bg-zinc-900/40">
@@ -961,9 +1120,7 @@ export default function AccountsTab() {
             <Users className="h-8 w-8 text-zinc-600" />
             <p className="text-sm font-bold text-zinc-300">هنوز اکانتی اضافه نکردی</p>
             <p className="max-w-md text-xs leading-6 text-zinc-500">
-              با دکمه «اتصال ساده» فقط با شماره‌ت لاگین کن، یا با «افزودن پیشرفته» سشن آماده
-              بذار — هر اکانت یه دستیار ایزوله با موضوع و شخصیت خودشه و می‌تونه همزمان با
-              اکانت اصلی و بقیه روشن باشه.
+              با یکی از چهار دکمهٔ بالا وارد شو. تلگرام با شماره و کد است. واتساپ، اینستاگرام و روبیکا با توکن رسمی خودت وصل می‌شوند تا ایجنت جواب بدهد.
             </p>
           </CardContent>
         </Card>
@@ -1165,6 +1322,19 @@ export default function AccountsTab() {
           }}
           onDone={() => {
             setWizard(null)
+            void load(true)
+          }}
+        />
+      ) : null}
+
+      {channel ? (
+        <ChannelConnect
+          platform={channel}
+          onOpenChange={(o) => {
+            if (!o) setChannel(null)
+          }}
+          onDone={() => {
+            setChannel(null)
             void load(true)
           }}
         />
